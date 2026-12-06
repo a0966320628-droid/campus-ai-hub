@@ -89,6 +89,23 @@ def retrieve(question, user_id, limit=8):
         for friend in User.query.filter(User.id.in_(friend_ids)).limit(500).all():
             add('friend', friend.id, friend.full_name, '已接受的好友', url='/friends')
 
+    # Explicit announcement requests must never return unrelated community/chat hits.
+    # The list intent uses the DB's created_at ordering, not keyword overlap.
+    announcement_request = ('公告' in question or '通知' in question)
+    list_terms = ('最新', '最近', '近期', '所有', '全部', '有哪些', '有什麼',
+                  '列出', '列表', '查看', '顯示', '整理', '幾則', '幾筆')
+    if announcement_request:
+        post_docs = [d for d in docs if d['type'] == 'post']
+        post_docs.sort(key=lambda d: (d['created'] is not None,
+                                      d['created'] or datetime.min), reverse=True)
+        max_results = max(1, min(int(limit), 30))
+        if any(term in question for term in list_terms):
+            return [dict(type=d['type'], id=d['id'], title=d['title'],
+                         url=d.get('url'), excerpt=d['content'][:900])
+                    for d in post_docs[:max_results]]
+        # Specific announcement search: restrict scoring to posts only.
+        docs = post_docs
+
     # Focus matching on meaningful terms, rather than generic conversational words.
     cleaned = question.lower()
     for filler in ('請幫我', '幫我', '請問', '可以', '一下', '最近', '最新',
