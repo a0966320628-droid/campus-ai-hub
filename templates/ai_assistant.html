@@ -106,7 +106,7 @@
 const form=document.getElementById('ai-form'),input=document.getElementById('ai-question'),button=document.getElementById('ai-submit'),log=document.getElementById('ai-messages'),status=document.getElementById('ai-status');
 function bubble(content,kind){const el=document.createElement('div');el.className='bubble '+kind;const p=document.createElement('div');p.textContent=content;el.appendChild(p);log.appendChild(el);log.scrollTop=log.scrollHeight;return el;}
 for(const el of document.querySelectorAll('[data-example]'))el.addEventListener('click',()=>{input.value=el.dataset.example;input.focus();});
-form.addEventListener('submit',async e=>{e.preventDefault();const question=input.value.trim();if(!question||button.disabled)return;input.value='';bubble(question,'user');button.disabled=true;status.textContent='正在搜尋資料並整理回答…';
+form.addEventListener('submit',async e=>{e.preventDefault();const question=input.value.trim();if(!question||button.disabled)return;input.value='';bubble(question,'user');button.disabled=true;status.textContent='正在搜尋資料並連線 AI，必要時會自動重試…';const started=Date.now();const ticker=setInterval(()=>{status.textContent='正在等待 AI 回答（已等待 '+Math.floor((Date.now()-started)/1000)+' 秒；主模型及備援模型各最多三次）';},1000);
 try{const response=await fetch('/api/ai/v2/ask',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({question})});if(response.status===401){bubble('登入已過期，請重新登入後再試。','bot');return;}if(!response.ok)throw Error('伺服器回應 '+response.status);const data=await response.json();const el=bubble(data.answer||'沒有可顯示的回答。','bot');const sources=Array.isArray(data.sources)?data.sources:[];
 if(sources.length){
   const heading=document.createElement('strong');heading.textContent='參考來源（點擊前往）';el.appendChild(heading);
@@ -131,7 +131,7 @@ if(sources.length){
   el.appendChild(list);
 }
 status.textContent=(data.mode==='gemini_or_ollama'||data.mode==='ollama')?'生成式 AI 回答（請核對來源）':data.mode==='retrieval'?'資料檢索摘要（非生成式回答）':'查詢完成';}
-catch(err){bubble('暫時無法取得回答：'+err.message,'bot');status.textContent='請確認網站與資料庫服務是否正常。';}finally{button.disabled=false;input.focus();}});
+catch(err){bubble('暫時無法取得回答：'+err.message,'bot');status.textContent='請確認網站與資料庫服務是否正常。';}finally{clearInterval(ticker);button.disabled=false;input.focus();}});
 })();
 </script>
 {% endblock %}

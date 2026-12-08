@@ -1,3 +1,4 @@
+import os
 from flask import Blueprint, jsonify, request, session, render_template, abort, url_for
 from models import Post, Note
 from services.ai_v2_service import answer
@@ -8,7 +9,7 @@ ai_api_bp = Blueprint('ai_api_v2', __name__)
 def ai_status():
     if not session.get('user_id'):
         return jsonify(error='login_required'), 401
-    return jsonify(phase=2, status='retrieval_ready', model='optional_ollama')
+    return jsonify(phase=2, status='retrieval_ready', model=os.getenv('GEMINI_MODEL', 'gemini-3.1-flash-lite') if os.getenv('AI_PROVIDER', 'gemini').strip().lower() == 'gemini' else os.getenv('AI_OLLAMA_MODEL', 'qwen2.5:7b'))
 
 @ai_api_bp.post('/api/ai/v2/ask')
 def ai_ask():

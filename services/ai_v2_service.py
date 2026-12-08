@@ -19,15 +19,13 @@ def answer(question, user_id):
         }
 
     # 搜尋校園資料
+    retrieval_failed = False
     try:
         sources = retrieve(question, user_id) or []
     except Exception as exc:
         logger.warning("RAG retrieval failed: %s", type(exc).__name__)
-        return {
-            "answer": "校園資料搜尋暫時無法使用，請稍後再試。",
-            "sources": [],
-            "mode": "retrieval_error"
-        }
+        sources = []
+        retrieval_failed = True
 
     # 判斷是否為公告查詢
     announcement_query = "公告" in question and any(
@@ -46,13 +44,13 @@ def answer(question, user_id):
 
     # 優先使用 Gemini 生成式回答
     try:
-        generated = generate(question, sources)
+        generated = generate(question + ("\n（校園資料檢索暫時故障，請勿推測校園事實。）" if retrieval_failed else ""), sources)
 
         if generated:
             logger.info("Generative AI response succeeded")
 
             return {
-                "answer": generated,
+                "answer": ("校園資料檢索暫時故障。\n" if retrieval_failed else "") + generated,
                 "sources": sources,
                 "mode": "gemini_or_ollama"
             }
@@ -83,6 +81,9 @@ def answer(question, user_id):
             "sources": sources,
             "mode": "retrieval"
         }
+
+    if retrieval_failed:
+        return {"answer": "校園資料搜尋與生成式 AI 暫時無法使用。", "sources": [], "mode": "retrieval_error"}
 
     if announcement_query:
         return {
