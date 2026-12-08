@@ -57,14 +57,14 @@ def _gemini(question, sources):
     primary = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite").strip() or "gemini-3.1-flash-lite"
     fallback = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
     models = list(dict.fromkeys([primary, fallback]))
-    transient = {408, 429, 500, 502, 503, 504}
+    transient = {400, 404, 408, 429, 500, 502, 503, 504}
     prompt = _prompt(question, sources)
 
     for model in models:
         for attempt in range(1, 4):
             logger.warning("Gemini request: model=%s attempt=%d/3", model, attempt)
             try:
-                with genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=30000)) as client:
+                with genai.Client(vertexai=False, api_key=api_key, http_options=types.HttpOptions(timeout=30000, retry_options=types.HttpRetryOptions(attempts=1))) as client:
                     response = client.models.generate_content(model=model, contents=prompt)
                     result = (response.text or "").strip()
                 if result:
@@ -80,13 +80,12 @@ def _gemini(question, sources):
                 message = str(getattr(exc, "message", "") or "").lower()
                 logger.warning("Gemini API failure: code=%s status=%s model=%s attempt=%d/3", code, getattr(exc, "status", None), model, attempt)
                 if code in (401, 403) or any(x in message for x in (
-                    "api key not valid", "invalid api key", "api_key_invalid", "api key expired", "api_key_expired", "permission denied", "safety", "blocked", "prohibited", "policy", "failed_precondition"
+                    "api key not valid", "invalid api key", "api_key_invalid", "api key expired", "api_key_expired", "permission denied", "safety", "blocked", "prohibited", "policy", "failed_precondition", "user location is not supported", "billing", "api key was reported as leaked"
                 )):
                     logger.warning("Gemini authentication or policy failure; stopping")
                     return None
                 if code in (400, 404):
-                    logger.warning("Gemini request rejected; skipping repeated invalid request for model=%s", model)
-                    break
+                    logger.warning("Gemini request rejected; retrying per configured three-attempt policy")
                 if code not in transient:
                     return None
             except (TimeoutError, ConnectionError, httpx.TransportError) as exc:
@@ -98,7 +97,7 @@ def _gemini(question, sources):
                 delay = 2 ** attempt
                 logger.warning("Gemini retry in %d seconds", delay)
                 time.sleep(delay)
-        logger.warning("Gemini model exhausted or rejected: %s", model)
+        logger.warning("Gemini model exhausted: %s", model)
     logger.warning("Gemini generation unavailable; using retrieval fallback")
     return None
 
